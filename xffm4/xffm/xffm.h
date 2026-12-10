@@ -4,9 +4,7 @@
  */
 #ifndef XFFM_H
 #define XFFM_H
-#define XFFM_VERSION "4.22.5-1"
-// Version gtk-4.22.5 has broken rubber band, again
-// now disabled until workaround to broken behavior is found. 
+#define XFFM_VERSION "4.24.2-1"
 #define ENABLE_RUBBER_BAND true
 #include "config.h"
 #include "types.h"

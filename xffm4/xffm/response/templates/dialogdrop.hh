@@ -34,7 +34,7 @@ namespace xf
       gtk_window_present(dialog);
 
     }
-
+#if 0
     void setProgress (int k, int total, const char *path, const char *file, int bytes, int totalBytes){
         this->lockResponse();
 
@@ -61,7 +61,7 @@ namespace xf
         g_free(markup2);
         this->unlockResponse();
     }
-
+#endif
     
     private:
     static void *setLabel_f(void *data){

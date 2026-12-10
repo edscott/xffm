@@ -214,7 +214,7 @@ private:
       }
       dialogObject->unlockResponse();
       // Currently active.
-      dialogObject->setProgress(k, total, path, (char *)l->data, bytes, totalBytes);
+      //dialogObject->setProgress(k, total, path, (char *)l->data, bytes, totalBytes);
       TRACE("thread2 %s --> %s\n", (char *)l->data, path);
       // thread copy
       pathResponse::cpmv((char *)l->data, path, dialogObject->subClass()->copy());
