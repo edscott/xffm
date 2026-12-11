@@ -458,13 +458,22 @@ private:
       auto output = GTK_TEXT_VIEW(g_object_get_data(G_OBJECT(child), "output"));
       Print::unreference_textview(output);
       g_object_set_data(G_OBJECT(child), "output", NULL);
+      // I guess we should also unreference the page widget (child)
+      // to avoid the sporadic crash from race condition.
       
       auto gridview_p = (GridView<LocalDir> *) Child::getGridviewObject(child);
+
+      // child has no use anymore.
+      // I guess we should also unreference the page widget (child)
+      // to avoid the sporadic crash from race condition.
+      // This is done here, but for some reason the invalid child is
+      // still being called in the switch page callback.
+      Child::remove(child);
+
       GList *item = g_list_find(pageList_, child);
       pageList_ = g_list_remove(pageList_, child);
       delete(page);
       delete gridview_p;
-      Child::remove(child);
       gtk_notebook_remove_page(notebook_, gtk_notebook_get_current_page(notebook_));
 
       if (g_list_length(pageList_) == 0){
@@ -496,15 +505,20 @@ private:
 
     void switchPage (gint new_page) {
       // HMM. it seems that gtk internal does not really do this in main context...
+      auto child = gtk_notebook_get_nth_page(notebook_, new_page);
+      // if child is no longer valid, do nothing.
+      if (!Child::valid(child)){
+        DBG("Child %p at page number %d is no longer valid.\n", child, new_page);
+        return;
+      }
+
       // hide all close buttons
       for (GList *l=pageList_; l && l->data; l=l->next){
         GtkWidget *box = (GtkWidget *)l->data;
         GtkWidget *w = GTK_WIDGET(g_object_get_data(G_OBJECT(box), "close"));
         gtk_widget_set_visible (w, FALSE);
       }
-
       // Show current close button
-      auto child = gtk_notebook_get_nth_page(notebook_, new_page);
       TRACE("switchPage %p\n", child);
       auto close = GTK_WIDGET(g_object_get_data(G_OBJECT(child), "close"));
       auto input = GTK_WIDGET(g_object_get_data(G_OBJECT(child), "input"));
