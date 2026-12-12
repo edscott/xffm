@@ -82,21 +82,8 @@ class cpDropResponse {
 
       auto list = clipboard_t::removeUriFormat(files);
       g_strfreev(files);
-
-      auto dialogObject = new DialogDrop<cpDropResponse>;
-      auto dialog = dialogObject->dialog();
-      dialogObject->setParent(GTK_WINDOW(Child::mainWidget()));
-      dialogObject->setCloseBox("delete", _("Cancel"));
-      dialogObject->subClass()->copy(mode);
-     
-      dialogObject->run(); // running in a thread...
-                           // This is a progress dialog 
-                           // which allows cancelation.
-                           // Shows only on long operations.
-      
-
       void **arg = (void **)calloc(4, sizeof (void *));
-      arg[0] = (void *)dialogObject;
+      arg[0] = GINT_TO_POINTER(mode);
       arg[1] = (void *)list;
       arg[2] = (void *)g_strdup(target);
       TRACE("cpresponse.hh: list=%p\ntarget=%s\n", list, target);
@@ -111,6 +98,7 @@ private:
     TRACE("cpresponse.hh: thread1\n");
 
     void **arg = (void **)data;
+    auto modeID = GPOINTER_TO_INT(arg[0]);
     auto list = (GList *)arg[1];
     auto path = (char *)arg[2];
     auto src = (const char *)list->data;
@@ -121,7 +109,6 @@ private:
     g_free(tgt);
     g_free(srcbase);
 
-    auto dialogObject = (DialogDrop<cpDropResponse> *)arg[0];
     char *backup = NULL;
     for (auto l=list; l && l->data; l=l->next){
       TRACE("list: %s\n", (char *)l->data);
@@ -149,7 +136,7 @@ private:
     TRACE("thread2 unlockCondition.\n");
     // copy move async is done.
     const char *mode ="";
-    switch (dialogObject->subClass()->copy()){
+    switch (modeID){
       case 1:
         mode = _("copy"); break;
       case 0:
@@ -166,22 +153,13 @@ private:
     }
     g_free(srcTgt);
 
-      dialogObject->lockResponse();
-      bool active = dialogObject->subClass()->active();
-      if (active){
-        dialogObject->subClass()->active(false);
-        // close dialog
-        g_object_set_data(G_OBJECT(dialogObject->dialog()), "response", GINT_TO_POINTER(-1));
-      }
-      dialogObject->unlockResponse();
-
     return NULL;
   }
   
   static void *thread2(void *data){
     void **arg = (void **)data;
-    auto dialogObject = (DialogDrop<cpDropResponse> *)arg[0];
-    auto dialog = dialogObject->dialog();
+    auto modeID = GPOINTER_TO_INT(arg[0]);
+    //auto dialogObject = (DialogDrop<cpDropResponse> *)arg[0];
     auto list = (GList *)arg[1];
     auto path = (char *)arg[2];
     int response;
@@ -195,11 +173,22 @@ private:
       stat((char *)l->data, &st);
       totalBytes += st.st_size;
     }
+    auto mode = _("copy");
+    switch (modeID){
+      case 1:
+        mode = _("copy"); break;
+      case 0:
+        mode = _("move"); break;
+      case -1:
+        mode = _("link"); break;
+    }
+
 
     int k = 1;
+        Print::showText(Child::getOutput(NULL));     
     for (auto l=list; l && l->data; l=l->next, k++){
       if (skip((char *)l->data, path)) continue;
-
+/*
       struct stat st;
       stat((char *)l->data, &st);
       bytes += st.st_size;
@@ -215,11 +204,17 @@ private:
       dialogObject->unlockResponse();
       // Currently active.
       //dialogObject->setProgress(k, total, path, (char *)l->data, bytes, totalBytes);
+      */
       TRACE("thread2 %s --> %s\n", (char *)l->data, path);
       // thread copy
-      pathResponse::cpmv((char *)l->data, path, dialogObject->subClass()->copy());
+      pathResponse::cpmv((char *)l->data, path, modeID);
+    
+      auto basename = g_path_get_basename((char *)l->data);
+      Print::printInfo(Child::getOutput(NULL), g_strdup_printf(" %s %s ---> %s\n", 
+            mode, basename, path)); 
+      g_free(basename);
       
-      //sleep(1); // slow motion for debugging progress dialog.
+      //sleep(1); // slow motion for debugging progress .
       usleep(150);
     }
 
