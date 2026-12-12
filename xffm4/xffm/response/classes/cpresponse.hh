@@ -82,8 +82,169 @@ class cpDropResponse {
 
       auto list = clipboard_t::removeUriFormat(files);
       g_strfreev(files);
-     }
 
+      auto dialogObject = new DialogDrop<cpDropResponse>;
+      auto dialog = dialogObject->dialog();
+      dialogObject->setParent(GTK_WINDOW(Child::mainWidget()));
+      dialogObject->setCloseBox("delete", _("Cancel"));
+      dialogObject->subClass()->copy(mode);
+     
+      dialogObject->run(); // running in a thread...
+                           // This is a progress dialog 
+                           // which allows cancelation.
+                           // Shows only on long operations.
+      
+
+      void **arg = (void **)calloc(4, sizeof (void *));
+      arg[0] = (void *)dialogObject;
+      arg[1] = (void *)list;
+      arg[2] = (void *)g_strdup(target);
+      TRACE("cpresponse.hh: list=%p\ntarget=%s\n", list, target);
+      new Thread("performPasteAsync()", thread1, (void *)arg);
+      // clipboard contents no longer needed
+      c->clearClipBoard();
+
+      TRACE("thread 1 detached\n");
+     }
+private:
+  static void *thread1(void *data){
+    TRACE("cpresponse.hh: thread1\n");
+
+    void **arg = (void **)data;
+    auto list = (GList *)arg[1];
+    auto path = (char *)arg[2];
+    auto src = (const char *)list->data;
+    auto srcbase = g_path_get_basename(src);
+    if (g_list_length(list) > 1) src = _("Multiple selections");
+    auto tgt = g_path_get_basename(path);
+    auto srcTgt = g_strconcat(srcbase, " ---> ", tgt, G_DIR_SEPARATOR_S, NULL);
+    g_free(tgt);
+    g_free(srcbase);
+
+    auto dialogObject = (DialogDrop<cpDropResponse> *)arg[0];
+    char *backup = NULL;
+    for (auto l=list; l && l->data; l=l->next){
+      TRACE("list: %s\n", (char *)l->data);
+      auto base = g_path_get_basename((char *)l->data);
+      auto tgtpath = g_strconcat(path, G_DIR_SEPARATOR_S, base, NULL);
+      
+      if (g_file_test(tgtpath, G_FILE_TEST_EXISTS)){
+        auto tgtbase = g_path_get_basename(path);
+        auto backupFile = g_strconcat(tgtbase, G_DIR_SEPARATOR_S, base, "~", NULL);
+
+        char buffer[256];
+        snprintf(buffer, 256, _(" (backup: %s)"), backupFile);
+        if (backup == NULL) backup = g_strdup("");
+        Basic::concat(&backup, buffer);
+        Basic::concat(&backup, "\n");
+        g_free(backupFile);
+        g_free(tgtbase);
+      }   
+      g_free(base);
+      g_free(tgtpath);
+    }
+
+    thread2(data);
+    
+    TRACE("thread2 unlockCondition.\n");
+    // copy move async is done.
+    const char *mode ="";
+    switch (dialogObject->subClass()->copy()){
+      case 1:
+        mode = _("copy"); break;
+      case 0:
+        mode = _("move"); break;
+      case -1:
+        mode = _("link"); break;
+    }
+
+    //Print::showText(Child::getOutput(NULL));
+    Print::printInfo(Child::getOutput(NULL), g_strdup_printf(" %s (%s) %s\n",  _("Operation completed"), mode, srcTgt)); 
+    if (backup){
+        Print::showText(Child::getOutput(NULL));     
+        Print::printWarning(Child::getOutput(NULL), backup);  
+    }
+    g_free(srcTgt);
+
+      dialogObject->lockResponse();
+      bool active = dialogObject->subClass()->active();
+      if (active){
+        dialogObject->subClass()->active(false);
+        // close dialog
+        g_object_set_data(G_OBJECT(dialogObject->dialog()), "response", GINT_TO_POINTER(-1));
+      }
+      dialogObject->unlockResponse();
+
+    return NULL;
+  }
+  
+  static void *thread2(void *data){
+    void **arg = (void **)data;
+    auto dialogObject = (DialogDrop<cpDropResponse> *)arg[0];
+    auto dialog = dialogObject->dialog();
+    auto list = (GList *)arg[1];
+    auto path = (char *)arg[2];
+    int response;
+    auto total = g_list_length(list);
+    int bytes = 0;
+    int totalBytes = 0;
+
+    for (auto l=list; l && l->data; l=l->next){
+      if (skip((char *)l->data, path)) continue;
+      struct stat st;
+      stat((char *)l->data, &st);
+      totalBytes += st.st_size;
+    }
+
+    int k = 1;
+    for (auto l=list; l && l->data; l=l->next, k++){
+      if (skip((char *)l->data, path)) continue;
+
+      struct stat st;
+      stat((char *)l->data, &st);
+      bytes += st.st_size;
+      
+      dialogObject->lockResponse();
+      bool active = dialogObject->subClass()->active();
+      if (!active) {
+        dialogObject->unlockResponse();
+        //THREADPOOL->clear();
+        TRACE("Operation interrupted\n");
+        break;
+      }
+      dialogObject->unlockResponse();
+      // Currently active.
+      //dialogObject->setProgress(k, total, path, (char *)l->data, bytes, totalBytes);
+      TRACE("thread2 %s --> %s\n", (char *)l->data, path);
+      // thread copy
+      pathResponse::cpmv((char *)l->data, path, dialogObject->subClass()->copy());
+      
+      //sleep(1); // slow motion for debugging progress dialog.
+      usleep(150);
+    }
+
+    for (auto l=list; l && l->data; l=l->next){ g_free(l->data);}
+    g_list_free(list);
+    g_free(path);
+        
+    TRACE("thread2 loop exit\n");
+    return NULL;
+  }
+
+  static bool skip(const char *src, const char *tgt){
+    if (strcmp(src, tgt)==0){
+      TRACE("skipping %s\n", src);
+      return true;
+    }
+    auto dir = g_path_get_dirname(src);
+    if (strcmp(dir, tgt)==0){
+      TRACE("skipping %s\n", src);
+      g_free(dir);
+      return true;
+    }
+    g_free(dir);
+    return false;
+  }
   
 };
 

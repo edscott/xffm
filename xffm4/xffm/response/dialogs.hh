@@ -4,6 +4,7 @@
 #include "response/templates/dialogbasic.hh"
 #include "response/templates/dialogcomplex.hh"
 #include "response/templates/dialogsimple.hh"
+#include "response/templates/dialogdrop.hh"
 #include "response/templates/dialogbuttons.hh"
 #include "response/templates/dialogpasswd.hh"
 #include "response/templates/dialogentry.hh"
